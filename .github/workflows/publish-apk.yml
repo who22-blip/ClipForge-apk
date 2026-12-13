@@ -1,0 +1,75 @@
+name: Publish Debug APK Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'apk-distribution/app-debug.apk'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-apk:
+    name: Validate & Publish Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate prebuilt APK and checksum
+        id: validate
+        run: |
+          APK_FILE="apk-distribution/app-debug.apk"
+          SHA_FILE="apk-distribution/app-debug.apk.sha256"
+
+          if [ ! -f "$APK_FILE" ] || [ ! -s "$APK_FILE" ]; then
+            echo "Error: $APK_FILE is missing or empty."
+            exit 1
+          fi
+
+          if [ ! -f "$SHA_FILE" ]; then
+            echo "Error: $SHA_FILE is missing."
+            exit 1
+          fi
+
+          (cd apk-distribution && sha256sum -c app-debug.apk.sha256)
+          unzip -tq "$APK_FILE"
+
+          ACTUAL_SHA256=$(sha256sum "$APK_FILE" | awk '{print $1}')
+          APK_BYTES=$(wc -c < "$APK_FILE" | tr -d '[:space:]')
+          APK_HUMAN=$(ls -lh "$APK_FILE" | awk '{print $5}')
+
+          echo "sha256=$ACTUAL_SHA256" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=$APK_BYTES" >> "$GITHUB_OUTPUT"
+          echo "size_human=$APK_HUMAN" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release and upload app-debug.apk
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          RELEASE_URL=$(gh release create "$RELEASE_TAG" \
+            "apk-distribution/app-debug.apk" \
+            --title "ClipForge Debug APK ($RELEASE_TAG)" \
+            --notes "Prebuilt debug APK verified via SHA-256 (\`${{ steps.validate.outputs.sha256 }}\`) and ZIP integrity check." \
+            --latest)
+
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Write release job summary
+        run: |
+          {
+            echo "## ClipForge Debug APK Published"
+            echo "- **Release Tag:** \`${{ steps.release.outputs.tag }}\`"
+            echo "- **APK Size:** ${{ steps.validate.outputs.size_human }} (${{ steps.validate.outputs.size_bytes }} bytes)"
+            echo "- **SHA-256:** \`${{ steps.validate.outputs.sha256 }}\`"
+            echo "- **GitHub Release Page:** https://github.com/${{ github.repository }}/releases/tag/${{ steps.release.outputs.tag }}"
+            echo "- **Direct Latest APK Download:** https://github.com/${{ github.repository }}/releases/latest/download/app-debug.apk"
+          } >> "$GITHUB_STEP_SUMMARY"

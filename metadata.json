@@ -1,0 +1,6 @@
+{
+  "name": "ClipForge",
+  "description": "AI YouTube Shorts & Vertical Video Studio with intelligent moment detection, face-tracking reframing, enhancement, subtitles, and export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
